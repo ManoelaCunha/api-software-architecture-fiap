@@ -19,9 +19,9 @@ spec:
           ports:
             - containerPort: 3000
           envFrom:
-            - configMapKeyRef:
+            - configMapRef:
               name: api-config
-            - secretKeyRef:
+            - secretRef:
               name: api-secrets
           resources:
             requests:
