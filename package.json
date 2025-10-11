@@ -9,6 +9,8 @@
     "cors": "^2.8.5",
     "dotenv": "^16.5.0",
     "express": "^5.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "jwks-rsa": "3",
     "mercadopago": "^2.7.0",
     "pg": "^8.16.0",
     "reflect-metadata": "^0.2.2",
@@ -19,6 +21,7 @@
   "devDependencies": {
     "@types/cors": "^2.8.18",
     "@types/express": "^5.0.2",
+    "@types/jsonwebtoken": "^9.0.10",
     "@types/mercadopago": "^1.5.11",
     "@types/node": "^22.15.29",
     "@types/swagger-jsdoc": "^6.0.4",
