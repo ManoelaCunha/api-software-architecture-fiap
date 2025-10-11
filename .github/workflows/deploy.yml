@@ -1,0 +1,83 @@
+name: Build, Push & Deploy API on EKS
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Log in to GitHub Container Registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+
+      - name: Build Docker image
+        run: docker build -t ghcr.io/${{ github.repository_owner }}/api-fastfood:latest .
+
+      - name: Push Docker image
+        run: docker push ghcr.io/${{ github.repository_owner }}/api-fastfood:latest
+
+      - name: Update kubeconfig
+        run: aws eks update-kubeconfig --name aws-eks-dev --region us-east-1
+
+      - name: Apply Kubernetes ConfigMap
+        run: |
+          kubectl create configmap api-config \
+            --from-literal=PORT=3000 \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Apply Kubernetes Secrets
+        env:
+          DATABASE_HOST: ${{ secrets.DATABASE_HOST }}
+          DATABASE_PORT: ${{ secrets.DATABASE_PORT }}
+          DATABASE_USER: ${{ secrets.DATABASE_USER }}
+          DATABASE_PASS: ${{ secrets.DATABASE_PASS }}
+          DATABASE_NAME: ${{ secrets.DATABASE_NAME }}
+          COGNITO_REGION: ${{ secrets.COGNITO_REGION }}
+          COGNITO_USER_POOL_ID: ${{ secrets.COGNITO_USER_POOL_ID }}
+          COGNITO_CLIENT_ID: ${{ secrets.COGNITO_CLIENT_ID }}
+          MP_ACCESS_TOKEN: ${{ secrets.MP_ACCESS_TOKEN }}
+        run: |
+          kubectl create secret generic api-secrets \
+            --from-literal=DATABASE_HOST=$DATABASE_HOST \
+            --from-literal=DATABASE_PORT=$DATABASE_PORT \
+            --from-literal=DATABASE_USER=$DATABASE_USER \
+            --from-literal=DATABASE_PASS=$DATABASE_PASS \
+            --from-literal=DATABASE_NAME=$DATABASE_NAME \
+            --from-literal=COGNITO_REGION=$COGNITO_REGION \
+            --from-literal=COGNITO_USER_POOL_ID=$COGNITO_USER_POOL_ID \
+            --from-literal=COGNITO_CLIENT_ID=$COGNITO_CLIENT_ID \
+            --from-literal=MP_ACCESS_TOKEN=$MP_ACCESS_TOKEN \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Apply Kubernetes Manifests
+        run: kubectl apply -f k8s/production/app/
+
+      - name: Verify Deployment
+        run: kubectl rollout status deployment/api
+
+      - name: Show API External URL
+        run: |
+          echo "Pods em execução:"
+          kubectl get pods -o wide
+          echo "Serviços disponíveis:"
+          kubectl get svc -o wide
+          echo "URL pública (LoadBalancer):"
+          kubectl get svc api-service -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'
+          echo "Acesse via http://<hostname>/api-docs após o deploy"
